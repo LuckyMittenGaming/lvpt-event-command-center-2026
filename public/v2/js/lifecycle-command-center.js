@@ -475,7 +475,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
         : empty
           ? 'The sheet returned no events.'
           : 'The sheet is unavailable. This is not an empty list.';
-    view.innerHTML = `<div class="command-view-shell">${viewHeader(eyebrow, title, 'Authoritative sheet')}<div class="command-view-body"><p>${escapeHtml(message)}</p>${snap && snap.state === 'auth-required' ? '<p><a class="btn primary" href="/sms-review/index.html">Owner sign-in</a></p>' : ''}${retry ? '<p><button type="button" class="btn" id="retrySnapshotBtn">Retry</button></p>' : ''}</div></div>`;
+    view.innerHTML = `<div class="command-view-shell">${viewHeader(eyebrow, title, 'Authoritative sheet')}<div class="command-view-body"><p>${escapeHtml(message)}</p>${snap && snap.state === 'auth-required' ? '<p><button type="button" class="btn primary" data-owner-sign-in>Owner sign-in</button></p>' : ''}${retry ? '<p><button type="button" class="btn" id="retrySnapshotBtn">Retry</button></p>' : ''}</div></div>`;
     view.querySelector('#retrySnapshotBtn')?.addEventListener('click', () => window.lvptReloadSheetSnapshot && window.lvptReloadSheetSnapshot());
     return true;
   }
@@ -488,7 +488,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
     nav.setAttribute('aria-label','Command Center sections');
     nav.innerHTML = [
       ['overview','Overview'],['action','Action Required'],['pipeline','Pipeline'],['active','Active Events'],['archive','Past Events'],['proposals','Proposals'],['followup','Client Follow-Up'],['finance','Event Finance'],['communications','Communications'],['health','Source Health']
-    ].map(([view,label]) => `<button type="button" data-command-view="${view}">${label}</button>`).join('') + '<a class="btn small" id="ownerSignInLink" href="/sms-review/index.html">Owner sign-in</a>';
+    ].map(([view,label]) => `<button type="button" data-command-view="${view}">${label}</button>`).join('') + '<button type="button" class="btn small" id="ownerSignInLink" data-owner-sign-in>Owner sign-in</button>';
     $('.hero-card').after(nav);
     const view = document.createElement('section');
     view.id = 'commandView';

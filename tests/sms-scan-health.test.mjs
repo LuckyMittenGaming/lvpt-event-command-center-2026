@@ -356,6 +356,10 @@ assert.match(hub, /Coverage:/);
 assert.match(hub, /\/api\/sync\/action-inbox/);
 assert.match(hub, /finance\.sourceStatus/);
 assert.doesNotMatch(hub, /smsFresh \? 'fresh'/);
+// V2 owner auth uses the inline modal + /api/sync/owner-session (not /sms-review sign-in).
+assert.match(hub, /data-owner-sign-in/);
+assert.match(hub, /\/api\/sync\/owner-session/);
+assert.doesNotMatch(hub, /href="\/sms-review\/index\.html">Owner sign-in</);
 
 const picture = readFileSync(new URL('../app/api/sync/operating-picture/route.ts', import.meta.url), 'utf8');
 const reliability = readFileSync(new URL('../lib/source-reliability.mjs', import.meta.url), 'utf8');
@@ -372,12 +376,14 @@ function element() {
     className: '',
     id: '',
     hidden: false,
+    classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } },
     querySelector() { return element(); },
     querySelectorAll() { return []; },
     addEventListener() {},
     before() {},
     setAttribute() {},
-    getAttribute() { return ''; }
+    getAttribute() { return ''; },
+    closest() { return null; }
   };
 }
 
@@ -387,7 +393,9 @@ global.localStorage = { getItem: () => '', setItem() {}, removeItem() {} };
 global.document = {
   getElementById: () => null,
   createElement: () => element(),
-  querySelector: () => null
+  querySelector: () => null,
+  addEventListener() {},
+  body: { append() {} }
 };
 global.escapeHtml = (value) => String(value ?? '');
 

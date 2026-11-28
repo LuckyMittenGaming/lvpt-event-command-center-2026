@@ -119,6 +119,7 @@ for (const file of requiredCiTests) {
 assert.ok(fullPaths.has('tests/command-center-acceptance.test.mjs'));
 assert.ok(fullPaths.has('tests/command-center-browser.test.mjs'));
 assert.ok(fullPaths.has('tests/calendar-safe-sync.test.cjs'), 'local-phase calendar coverage required');
+assert.ok(fullPaths.has('tests/owner-session.test.mjs'), 'local-phase owner-session coverage required');
 assert.ok(fullInventory.some((item) => item.kind === 'staging-safety'));
 assert.ok(fullInventory.some((item) => item.kind === 'typescript'));
 assert.ok(fullInventory.some((item) => item.kind === 'build'));

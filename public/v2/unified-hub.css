@@ -22,6 +22,12 @@ body:not(.record-open) .layout-grid,body:not(.record-open) #reportCenter,body:no
 .hub-split{display:grid;grid-template-columns:1.3fr .7fr;gap:14px}
 .hub-split section{border:1px solid rgba(255,255,255,.08);border-radius:18px;padding:16px;background:rgba(0,0,0,.22)}
 .hub-callout .input{margin:10px 0}
+.owner-sign-in-modal{border:none;padding:0;background:transparent;max-width:min(92vw,440px)}
+.owner-sign-in-modal::backdrop{background:rgba(0,0,0,.72)}
+.owner-sign-in-modal .modal-card{margin:0;padding:18px 18px 16px;border:1px solid rgba(250,204,21,.22);border-radius:18px;background:#14110f;color:#fafafa}
+.owner-sign-in-modal .owner-sign-in-label{display:grid;gap:6px;margin:12px 0 8px;font-size:13px;color:#d4d4d8}
+.owner-sign-in-modal .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap}
+.owner-sign-in-modal #ownerSignInStatus{min-height:1.2em;margin:0}
 .action-list{display:grid;gap:14px}
 .action-card{border:1px solid rgba(255,255,255,.1);border-radius:18px;padding:14px;background:rgba(255,255,255,.03)}
 .action-card header{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap}

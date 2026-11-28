@@ -24,7 +24,7 @@
     }
     node.hidden = false;
     if (state.phase === 'loading') node.textContent = 'Reading the authoritative sheet…';
-    else if (state.phase === 'auth-required') node.innerHTML = 'Owner sign-in required. Events, tasks, and messages stay unread until the review session is present. <a class="btn primary" href="/sms-review/index.html">Owner sign-in</a>';
+    else if (state.phase === 'auth-required') node.innerHTML = 'Owner sign-in required. Events, tasks, and messages stay unread until the review session is present. <button type="button" class="btn primary" data-owner-sign-in>Owner sign-in</button>';
     else if (state.phase === 'empty') node.textContent = 'The sheet returned no events.';
     else node.innerHTML = 'The sheet is unavailable. This is not an empty list and the browser roster is not being shown. <button type="button" class="btn" id="retrySnapshotBannerBtn">Retry</button>';
     node.querySelector('#retrySnapshotBannerBtn')?.addEventListener('click', () => window.lvptReloadSheetSnapshot());

@@ -971,7 +971,7 @@ await page.route('**/api/**', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, storedMessages: 0, threads: [], sendEnabled: false, messageTextIncluded: false }) });
     return;
   }
-  if (pathname === '/api/sms/staging/session') {
+  if (pathname === '/api/sms/staging/session' || pathname === '/api/sync/owner-session') {
     sessionGets += 1;
     if (mode === 'delay-comms') {
       await new Promise((resolve) => {
@@ -1212,8 +1212,12 @@ try {
   assert.match(communications, /SMS metadata was not read|AUTH REQUIRED/);
   assert.equal(/\d+ stored SMS metadata rows/.test(communications), false);
   await page.locator('#ownerSignInLink').click();
-  await page.waitForURL(/sms-review/);
-  assert.match(await page.locator('body').innerText(), /Owner review sign-in handoff/);
+  await page.waitForSelector('#ownerSignInDialog[open]');
+  assert.equal(page.url().includes('sms-review'), false);
+  assert.equal(await page.locator('#ownerSignInToken').count(), 1);
+  assert.match(await page.locator('#ownerSignInDialog').innerText(), /Sign in to Command Center|Device Token/);
+  await page.locator('#ownerSignInCancelBtn').click();
+  await page.waitForFunction(() => !document.getElementById('ownerSignInDialog')?.open);
 
   mode = 'ready';
   await openHub(1280, 800);

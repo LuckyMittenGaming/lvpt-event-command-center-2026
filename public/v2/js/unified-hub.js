@@ -8,6 +8,117 @@
     return typeof escapeHtml === 'function' ? escapeHtml(value) : String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   }
 
+  function ownerSignInButton(label, className) {
+    const text = label || 'Owner sign-in';
+    const classes = className || 'btn primary';
+    return `<button type="button" class="${esc(classes)}" data-owner-sign-in>${esc(text)}</button>`;
+  }
+
+  function ensureOwnerSignInDialog() {
+    let dialog = document.getElementById('ownerSignInDialog');
+    if (dialog) return dialog;
+    dialog = document.createElement('dialog');
+    dialog.id = 'ownerSignInDialog';
+    dialog.className = 'modal owner-sign-in-modal';
+    dialog.innerHTML = `<form method="dialog" class="modal-card" id="ownerSignInForm">
+      <div class="modal-head">
+        <div>
+          <p class="eyebrow small">Owner session</p>
+          <h2>Sign in to Command Center</h2>
+          <p class="muted compact">Enter the Device Token. It is never stored in this browser. The signed HttpOnly review cookie unlocks private reads on this host.</p>
+        </div>
+        <button class="icon-btn" type="button" id="ownerSignInCloseBtn" aria-label="Close">×</button>
+      </div>
+      <label class="owner-sign-in-label">Device Token
+        <input class="input" id="ownerSignInToken" name="token" type="password" autocomplete="current-password" minlength="32" maxlength="256" required placeholder="Paste Device Token" />
+      </label>
+      <p class="muted compact" id="ownerSignInStatus" role="status" aria-live="polite"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="ownerSignInCancelBtn">Cancel</button>
+        <button type="submit" class="btn primary" id="ownerSignInSubmitBtn">Sign in</button>
+      </div>
+    </form>`;
+    document.body.append(dialog);
+    const close = () => {
+      if (typeof dialog.close === 'function') dialog.close();
+      else dialog.removeAttribute('open');
+    };
+    dialog.querySelector('#ownerSignInCloseBtn')?.addEventListener('click', close);
+    dialog.querySelector('#ownerSignInCancelBtn')?.addEventListener('click', close);
+    dialog.querySelector('#ownerSignInForm')?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const input = dialog.querySelector('#ownerSignInToken');
+      const status = dialog.querySelector('#ownerSignInStatus');
+      const submit = dialog.querySelector('#ownerSignInSubmitBtn');
+      const token = String(input?.value || '').trim();
+      if (token.length < 32 || token.length > 256) {
+        if (status) status.textContent = 'Enter the Device Token (32–256 characters), not its SHA-256 hash.';
+        return;
+      }
+      if (submit) submit.disabled = true;
+      if (status) status.textContent = 'Signing in…';
+      try {
+        const response = await fetch('/api/sync/owner-session', {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token })
+        });
+        const data = await response.json().catch(() => ({ ok: false }));
+        if (!response.ok || !data.authenticated) {
+          throw new Error(response.status === 401
+            ? 'Device Token was rejected.'
+            : response.status === 503
+              ? 'Owner session is not configured on this host.'
+              : `Could not create owner session (HTTP ${response.status}).`);
+        }
+        if (input) input.value = '';
+        if (status) status.textContent = 'Signed in. Reloading operating picture…';
+        close();
+        // Sheet reload invalidates owner caches (operating-picture + action-inbox) then re-reads.
+        if (typeof window.lvptReloadSheetSnapshot === 'function') await window.lvptReloadSheetSnapshot();
+        else if (typeof window.lvptClearOwnerReads === 'function') window.lvptClearOwnerReads();
+        else if (typeof window.lvptReloadOperatingPicture === 'function') window.lvptReloadOperatingPicture();
+        if (typeof window.render === 'function') window.render();
+      } catch (error) {
+        if (status) status.textContent = error instanceof Error ? error.message : 'Sign-in failed.';
+      } finally {
+        if (submit) submit.disabled = false;
+      }
+    });
+    return dialog;
+  }
+
+  function openOwnerSignIn() {
+    const dialog = ensureOwnerSignInDialog();
+    const status = dialog.querySelector('#ownerSignInStatus');
+    const input = dialog.querySelector('#ownerSignInToken');
+    if (status) status.textContent = '';
+    if (input) input.value = '';
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+    input?.focus();
+  }
+
+  window.lvptOpenOwnerSignIn = openOwnerSignIn;
+
+  function handleOwnerSignInClick(event) {
+    const trigger = event.target.closest('[data-owner-sign-in], #ownerSignInLink');
+    if (!trigger) return;
+    const snap = window.lvptSheetSnapshot;
+    if (trigger.id === 'ownerSignInLink' && snap && snap.state === 'ready') {
+      window.location.assign('/sms-review/index.html');
+      return;
+    }
+    event.preventDefault();
+    openOwnerSignIn();
+  }
+
+  if (typeof document.addEventListener === 'function') {
+    document.addEventListener('click', handleOwnerSignInClick);
+  }
+
   function dollars(cents) {
     if (cents === null || cents === undefined || !Number.isFinite(cents)) return 'Unavailable';
     return (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
@@ -241,7 +352,7 @@
     if (communicationsPromise) return communicationsPromise;
     const generation = readGeneration;
     const request = Promise.all([
-      readJson('/api/sms/staging/session', false, 12000),
+      readJson('/api/sync/owner-session', false, 12000),
       readJson('/api/sms/staging/audit-health', false, 12000),
       readJson('/api/sms/staging/conversations', false, 12000),
       readJson('/api/sms/staging/rcs-collector', false, 12000)
@@ -304,7 +415,7 @@
 
   function financeBody(result) {
     if (result.status === 401) {
-      return `<div class="hub-callout"><strong>Owner sign-in required.</strong><p>The ledger was not read. This is not an empty sheet.</p><p><a class="btn primary" href="/sms-review/index.html">Owner sign-in</a></p></div>`;
+      return `<div class="hub-callout"><strong>Owner sign-in required.</strong><p>The ledger was not read. This is not an empty sheet.</p><p>${ownerSignInButton()}</p></div>`;
     }
     if (!result.ok || !result.data || result.data.ok !== true || !result.data.report) {
       return `<div class="hub-callout">${esc((result.data && (result.data.message || result.data.reason)) || 'The sheet ledger is unavailable.')} <p>Status: ${badge('NOT CONNECTED')}</p><p>This is not an empty ledger. Browser copies stay off this screen.</p></div>`;
@@ -588,7 +699,7 @@
     if (ownerGeneration !== readGeneration) return;
     if (!stillOnCommandView('health', viewGeneration)) return;
     if (picture.status === 401 || inbox.status === 401) {
-      view.innerHTML = shell('Source health', 'What ran, and what is only claimed', 'Sign-in is separate from provider health.', `<p>${badge('AUTH REQUIRED')} Owner session required.</p><p>Provider status was not read. A blocked read is not a disconnected provider and not an empty source. Failed authorization does not invent zero totals.</p><p><a class="btn primary" href="/sms-review/index.html">Owner sign-in</a></p>`);
+      view.innerHTML = shell('Source health', 'What ran, and what is only claimed', 'Sign-in is separate from provider health.', `<p>${badge('AUTH REQUIRED')} Owner session required.</p><p>Provider status was not read. A blocked read is not a disconnected provider and not an empty source. Failed authorization does not invent zero totals.</p><p>${ownerSignInButton()}</p>`);
       return;
     }
     const pictureTimedOut = picture.status === 0;
@@ -781,7 +892,7 @@
       if (ownerGeneration !== readGeneration) return;
       if (!stillOnCommandView('action', viewGeneration)) return;
       if (result.status === 401) {
-        view.innerHTML = shell('New leads and action required', 'One inbox', 'Gmail, approved SMS, events, and follow-ups.', '<p class="hub-callout">Owner sign-in required. Action Required was not read. This is not an empty inbox.</p><p><a class="btn primary" href="/sms-review/index.html">Owner sign-in</a></p>');
+        view.innerHTML = shell('New leads and action required', 'One inbox', 'Gmail, approved SMS, events, and follow-ups.', `<p class="hub-callout">Owner sign-in required. Action Required was not read. This is not an empty inbox.</p><p>${ownerSignInButton()}</p>`);
         return;
       }
       if (!result.ok || !result.data || result.data.ok !== true) {

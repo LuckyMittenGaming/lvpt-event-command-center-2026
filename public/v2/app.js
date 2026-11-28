@@ -17,13 +17,13 @@
     'js/event-datetime.js?v=2026-11-27-stage2',
     'js/follow-up-cadence.js?v=2026-11-27-stage2',
     'js/master-controls.js?v=2026-11-28-change-history',
-    'js/lifecycle-command-center.js?v=2026-11-28-notes-bullets',
+    'js/lifecycle-command-center.js?v=2026-11-28-owner-session',
     'js/event-finance.js?v=2026-11-27-stage2',
-    'js/unified-hub.js?v=2026-11-27-stage3',
+    'js/unified-hub.js?v=2026-11-28-owner-session',
     'js/responsive-polish-loader.js',
     'js/event-workspace-upgrade.js?v=2026-08-17-task-completion-v4',
     'js/authoritative-finance.js?v=2026-11-24-session',
-    'js/sheet-snapshot.js?v=2026-11-24-session',
+    'js/sheet-snapshot.js?v=2026-11-28-owner-session',
   ];
 
   modules.forEach((modulePath) => {

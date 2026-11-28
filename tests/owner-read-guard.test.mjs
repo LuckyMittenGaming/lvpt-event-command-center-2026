@@ -502,6 +502,7 @@ const routeInventory = [
   ['app/api/sms/staging/conversations/route.ts', /denyPrivateRead/],
   ['app/api/sms/staging/rcs-collector/route.ts', /denyPrivateRead/],
   ['app/api/sms/staging/session/route.ts', /hasReviewSession|allowedReviewMutation|authorized\(/],
+  ['app/api/sync/owner-session/route.ts', /hasReviewSession|allowedReviewMutation|authorized\(/],
   ['app/api/sms/staging/review/route.ts', /authorizedReviewer/],
   ['app/api/sms/staging/audit-health/route.ts', /authorizedReviewer/],
   ['app/api/sms/staging/inbox-review/route.ts', /authorizedReviewer/],

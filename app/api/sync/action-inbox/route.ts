@@ -111,9 +111,8 @@ async function smsThreads(events: Array<{ id?: string; contactPhone?: string }>)
 }
 
 export async function GET(request: Request) {
-  if (process.env.VERCEL_ENV === 'production') {
-    return jsonNoStore({ ok: false, reason: 'preview_only', sendEnabled: false }, 403);
-  }
+  // Authenticated owner reads are allowed on production (denyPrivateRead).
+  // Staging-only SMS/RCS ingest and send remain blocked elsewhere until R25/R26.
   const denied = denyPrivateRead(request);
   if (denied) return denied;
   if (!syncConfigured()) return jsonNoStore({ ok: false, reason: 'sheet_unconfigured', sendEnabled: false }, 503);

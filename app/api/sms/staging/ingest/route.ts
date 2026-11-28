@@ -8,6 +8,10 @@ export const maxDuration = 20;
 // Authenticated device enrollment is handled manually via a user-entered high-entropy token.
 // This pilot accepts only the server-configured list of approved phone aliases.
 export async function POST(request: Request) {
+  // Keep Android SMS ingest staging-only until R25/R26 are verified.
+  if (process.env.VERCEL_ENV === 'production') {
+    return jsonNoStore({ ok: false, reason: 'production_ingest_disabled' }, 403);
+  }
   if (!ready()) return jsonNoStore({ ok: false, reason: 'staging_unconfigured' }, 503);
   if (!authorized(request)) return jsonNoStore({ ok: false, reason: 'unauthorized' }, 401);
   const contentType = request.headers.get('content-type') || '';

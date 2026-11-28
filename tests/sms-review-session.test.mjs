@@ -78,5 +78,24 @@ assert.match(sessionRoute, /hasReviewSession/);
 // Login still requires the device token hash comparison — Origin/cookie forging is insufficient.
 assert.match(sessionRoute, /authorized\(verificationRequest\)/);
 assert.match(sessionRoute, /x-lvpt-sms-sync-token/);
+assert.match(sessionRoute, /ownerSessionConfigured/);
+assert.doesNotMatch(sessionRoute, /\bready\(\)/);
+assert.doesNotMatch(sessionRoute, /VERCEL_ENV\s*===\s*'production'/);
+
+const stagingLib = readFileSync(new URL('../app/api/sms/staging/_lib.ts', import.meta.url), 'utf8');
+assert.match(stagingLib, /export function ownerSessionConfigured/);
+assert.match(stagingLib, /export function ready/);
+assert.match(stagingLib, /LVPT_SMS_STAGING_TOKEN_SHA256/);
+assert.match(stagingLib, /LVPT_SMS_STAGING_SUPABASE_URL/);
+
+const replySend = readFileSync(new URL('../app/api/sms/staging/reply-send/route.ts', import.meta.url), 'utf8');
+assert.match(replySend, /staging_only_no_production_send/);
+const rcsCollector = readFileSync(new URL('../app/api/sms/staging/rcs-collector/route.ts', import.meta.url), 'utf8');
+assert.match(rcsCollector, /preview_only/);
+const conversations = readFileSync(new URL('../app/api/sms/staging/conversations/route.ts', import.meta.url), 'utf8');
+assert.match(conversations, /production_ingest_disabled|productionBlocked/);
+const ingest = readFileSync(new URL('../app/api/sms/staging/ingest/route.ts', import.meta.url), 'utf8');
+assert.match(ingest, /production_ingest_disabled/);
+assert.match(ingest, /VERCEL_ENV\s*===\s*'production'/);
 
 console.log('SMS secure browser session tests passed.');

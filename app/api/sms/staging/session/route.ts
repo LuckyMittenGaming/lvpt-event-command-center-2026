@@ -1,4 +1,4 @@
-import { authorized, jsonNoStore, ready } from '../_lib';
+import { authorized, jsonNoStore, ownerSessionConfigured } from '../_lib';
 import {
   allowedReviewMutation, clearedReviewSessionCookie,
   hasReviewSession, makeReviewSessionCookie
@@ -16,13 +16,13 @@ function sessionResponse(data:unknown,status:number,cookie?:string):Response {
 
 /** Check whether this browser already has a valid owner-only review session. */
 export async function GET(request:Request) {
-  if(!ready()) return sessionResponse({ok:false,reason:'staging_unconfigured'},503);
+  if(!ownerSessionConfigured()) return sessionResponse({ok:false,reason:'staging_unconfigured'},503);
   return sessionResponse({ok:true,authenticated:hasReviewSession(request)},200);
 }
 
 /** Exchange the manually entered Device Token for a secure browser cookie. */
 export async function POST(request:Request) {
-  if(!ready()) return sessionResponse({ok:false,reason:'staging_unconfigured'},503);
+  if(!ownerSessionConfigured()) return sessionResponse({ok:false,reason:'staging_unconfigured'},503);
   if(!allowedReviewMutation(request))
     return sessionResponse({ok:false,reason:'same_origin_required'},403);
   if(!/^application\/json(?:;|$)/i.test(request.headers.get('content-type') || ''))

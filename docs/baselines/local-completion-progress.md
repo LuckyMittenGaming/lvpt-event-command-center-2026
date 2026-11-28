@@ -1,9 +1,17 @@
 # Local completion progress
 
 Persistent automation resume record for `remaining-spec.md` tasks R00–R31.
-Updated: 2026-11-28 (America/New_York; Stage 3 pre-R28 assertion alignment).
+Updated: 2026-11-28 (America/New_York; production owner-auth unlock for V2 reads).
 Companion reconciliation: `docs/baselines/local-baseline-reconciliation.md`.
 Final handoff: `docs/COMMAND_CENTER_FINAL_HANDOFF.md`.
+
+## Production owner-auth unlock (2026-11-28)
+
+| Task ID | Status | Evidence |
+| --- | --- | --- |
+| Unlock authenticated Production V2 reads | IMPLEMENTED (verify pending) | Removed `preview_only` production 403 from `operating-picture` + `action-inbox`. Session uses `ownerSessionConfigured()` (token hash + data key) so sign-in works without Supabase ingest. `denyPrivateRead` / cookie session unchanged. Added explicit `production_ingest_disabled` on SMS ingest. Reply-send, rcs-collector, conversations, rcs-staging remain production-blocked. `smsMeta` already degrades when Supabase URL absent. |
+| Tests | IMPLEMENTED (verify pending) | Updated `action-inbox`, `source-reliability`, `sms-scan-health`, `sms-review-session` assertions; rcs-collector `preview_only` retained. |
+| Full verify | BLOCKED_ENVIRONMENT | Shell Auto-review rejected all command execution this session; owner must run `powershell.exe -NoProfile -File .\scripts\verify-command-center.ps1 -Mode Full` |
 
 ## Stage 3 (2026-11-27 / assertion align 2026-11-28)
 
@@ -411,8 +419,8 @@ Rules:
 | --- | --- | --- | --- |
 | `sync/events` GET | `denyPrivateRead` | Apps Script `listEvents` | T30 handler mock counters + static order; browser 401 |
 | `sync/events` POST | `authorizeAppRequest`; bulk disabled | none (no Apps Script) | T30 handler mock; `event-mutation-contract` |
-| `sync/action-inbox` GET | preview_only then `denyPrivateRead` | Apps Script + Supabase SMS | static order; `action-inbox` / acceptance |
-| `sync/operating-picture` GET | preview_only then `denyPrivateRead` | Apps Script + SMS meta | static order; acceptance/browser |
+| `sync/action-inbox` GET | `denyPrivateRead` (production owner reads allowed) | Apps Script + optional Supabase SMS meta | static order; `action-inbox` / acceptance |
+| `sync/operating-picture` GET | `denyPrivateRead` (production owner reads allowed) | Apps Script + SMS meta (degrades if Supabase absent) | static order; acceptance/browser |
 | `sync/ledger` GET | `authorizeAppRequest` (sync key, not review cookie) | Apps Script ledger | acceptance financial; distinct auth model |
 | `sync/documents` POST/DELETE | `authorizeAppRequest` | Apps Script upload/delete | staging-safety / mutation hold |
 | `sync/automation` GET/POST | `authorizeAppRequest` | Apps Script automation | static inventory marker |

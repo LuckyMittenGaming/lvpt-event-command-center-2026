@@ -334,7 +334,8 @@ const route = readFileSync(new URL('../app/api/sync/action-inbox/route.ts', impo
 assert.match(route, /select: 'contact_hash,direction,timestamp_ms,sms_id,received_at'/);
 assert.match(route, /classifySmsScan/);
 assert.match(route, /cursor_stalled/);
-assert.match(route, /preview_only/);
+assert.doesNotMatch(route, /reason:\s*'preview_only'/);
+assert.doesNotMatch(route, /VERCEL_ENV\s*===\s*'production'/);
 assert.match(route, /denyPrivateRead/);
 const routeGet = route.slice(route.indexOf('export async function GET'));
 const ownerGate = routeGet.indexOf('denyPrivateRead');
@@ -608,10 +609,13 @@ assert.match(picture, /com\.lvpt\.smsbridge/);
 const ingest = readFileSync(new URL('../app/api/sms/staging/ingest/route.ts', import.meta.url), 'utf8');
 const stagingLib = readFileSync(new URL('../app/api/sms/staging/_lib.ts', import.meta.url), 'utf8');
 assert.match(ingest, /ignore-duplicates/);
+assert.match(ingest, /production_ingest_disabled/);
+assert.match(ingest, /VERCEL_ENV\s*===\s*'production'/);
 assert.match(stagingLib, /allowedNumbers/);
 assert.match(stagingLib, /encryptBatch/);
 assert.match(stagingLib, /createCipheriv\('aes-256-gcm'/);
 assert.match(stagingLib, /seen\.has\(sms_id\)/);
+assert.match(stagingLib, /ownerSessionConfigured/);
 assert.doesNotMatch(ingest, /fetch\(['\"]https:\/\/.*supabase/);
 
 console.log('sms scan health tests passed');

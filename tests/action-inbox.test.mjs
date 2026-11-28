@@ -385,7 +385,8 @@ assert.ok(pictureBody.indexOf('collapseDuplicateIds') < pictureBody.indexOf('tas
 assert.match(picture, /The hourly schedule is configuration, not proof that runLVPTSafeTaskSync ran/);
 const route = readFileSync(new URL('../app/api/sync/action-inbox/route.ts', import.meta.url), 'utf8');
 assert.match(route, /productionWrites: false/);
-assert.match(route, /preview_only/);
+assert.doesNotMatch(route, /reason:\s*'preview_only'/);
+assert.doesNotMatch(route, /VERCEL_ENV\s*===\s*'production'/);
 assert.match(route, /writesPerformed: false/);
 assert.match(route, /sendEnabled: false/);
 assert.doesNotMatch(route, /export async function (POST|PUT|PATCH|DELETE)\b/);
@@ -401,6 +402,10 @@ const send = readFileSync(new URL('../app/api/gmail/send/route.ts', import.meta.
 assert.match(send, /403/);
 const smsSend = readFileSync(new URL('../app/api/sms/staging/reply-send/route.ts', import.meta.url), 'utf8');
 assert.match(smsSend, /staging_only_no_production_send/);
+assert.doesNotMatch(picture, /reason:\s*'preview_only'/);
+assert.doesNotMatch(picture, /VERCEL_ENV\s*===\s*'production'/);
+assert.match(picture, /denyPrivateRead/);
+assert.match(picture, /smsStoreConfigured|SMS staging is not configured/);
 
 // R05 / T10 — synthetic evidence-based classification matrix
 const classified = buildActionInbox({

@@ -23,6 +23,16 @@ export function ready(): boolean {
   );
 }
 
+/**
+ * Owner Command Center / review-cookie auth only.
+ * Does not require Supabase SMS/RCS ingest configuration, so production can
+ * mint and verify LVPT_SMS_STAGING_TOKEN_SHA256 sessions while staging-only
+ * ingest endpoints remain gated by ready().
+ */
+export function ownerSessionConfigured(): boolean {
+  return Boolean(keyBytes() && /^[a-f0-9]{64}$/i.test(process.env.LVPT_SMS_STAGING_TOKEN_SHA256 || ''));
+}
+
 function constantTimeEqual(a: Buffer, b: Buffer): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }

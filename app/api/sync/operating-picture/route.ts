@@ -292,9 +292,8 @@ async function gmailProbe(knownThreadIds: Set<string>, storedNewest: string): Pr
 }
 
 export async function GET(request: Request) {
-  if (process.env.VERCEL_ENV === 'production') {
-    return jsonNoStore({ ok: false, readOnly: true, reason: 'preview_only' }, 403);
-  }
+  // Authenticated owner reads are allowed on production (denyPrivateRead).
+  // Staging-only SMS/RCS ingest remains blocked elsewhere until R25/R26.
   const denied = denyPrivateRead(request);
   if (denied) return denied;
   if (!syncConfigured()) {

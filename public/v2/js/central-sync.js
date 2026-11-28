@@ -1,5 +1,6 @@
 (() => {
   const APP_SYNC_KEY_STORAGE = 'lvptAppSyncKey';
+  try { localStorage.removeItem(APP_SYNC_KEY_STORAGE); } catch (error) { /* storage may be blocked */ }
   const ACTOR_STORAGE = 'lvptCurrentActor';
   const CLOUD_FILE_LIMIT = 8 * 1024 * 1024;
   let saveTimer = null;
@@ -58,8 +59,13 @@
   }
 
   async function pullCloudEvents(showToast = true) {
+    if (typeof window.lvptReloadSheetSnapshot === 'function') {
+      const ok = await window.lvptReloadSheetSnapshot();
+      if (showToast) toast(ok ? 'Sheet refresh requested' : 'Sheet refresh did not complete');
+      return ok;
+    }
     if (!appSyncKey()) {
-      if (showToast) toast('Enter the LVPT app sync key in the System tab first');
+      if (showToast) toast('Owner sign-in is required. The sync key is not stored in this browser.');
       return false;
     }
     try {
@@ -69,7 +75,7 @@
       const previousSelection = selectedId;
       suppressCloudSave = true;
       events = incoming;
-      selectedId = events.some(event => event.id === previousSelection) ? previousSelection : events[0].id;
+      selectedId = events.some(event => event.id === previousSelection) ? previousSelection : '';
       localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
       suppressCloudSave = false;
       centralStatus.connected = true;
@@ -163,30 +169,17 @@
     if (!systemGrid) return;
     const card = document.createElement('div');
     card.className = 'integration-card central-sync-card';
-    card.innerHTML = `<div class="panel-head compact"><div><h3>Google Sheets Central Sync</h3><p>Shared event records for Matt and Mark.</p></div><span class="badge ${centralStatus.connected ? 'green' : centralStatus.configured ? 'warn' : 'red'}">${centralStatus.saving ? 'Saving' : centralStatus.connected ? 'Connected' : centralStatus.configured ? 'Ready' : 'Setup Required'}</span></div><label>Current User<select class="input" id="centralActor"><option ${currentActor() === 'Matt' ? 'selected' : ''}>Matt</option><option ${currentActor() === 'Mark' ? 'selected' : ''}>Mark</option></select></label><label class="top-gap">LVPT App Sync Key<input class="input" type="password" id="centralSyncKey" value="${escapeHtml(appSyncKey())}" placeholder="Enter the Vercel LVPT_APP_SYNC_KEY" /></label><p class="muted compact top-gap">The key stays on this device. Apps Script credentials remain server-side in Vercel.</p><div class="actions top-gap"><button class="btn small" id="saveCentralKeyBtn">Save Key & Connect</button><button class="btn small" id="pullCentralBtn">Pull Google Data</button><button class="btn small" id="pushCentralBtn">Push Browser Data</button></div><p class="muted compact top-gap">Last cloud sync: ${escapeHtml(centralStatus.lastSyncedAt ? new Date(centralStatus.lastSyncedAt).toLocaleString() : 'Never')}</p>`;
+    card.innerHTML = `<div class="panel-head compact"><div><h3>Google Sheets Central Sync</h3><p>The dashboard reads the sheet on the server. This browser does not keep the sync key.</p></div><span class="badge ${centralStatus.connected ? 'green' : centralStatus.configured ? 'warn' : 'red'}">${centralStatus.saving ? 'Saving' : centralStatus.connected ? 'Connected' : centralStatus.configured ? 'Ready' : 'Setup Required'}</span></div><label>Current User<select class="input" id="centralActor"><option ${currentActor() === 'Matt' ? 'selected' : ''}>Matt</option><option ${currentActor() === 'Mark' ? 'selected' : ''}>Mark</option></select></label><p class="muted compact top-gap">Browser overwrite of the sheet is off. Apps Script credentials stay on the server.</p><div class="actions top-gap"><button class="btn small" id="pullCentralBtn">Pull Google Data</button><button class="btn small" id="pushCentralBtn" disabled>Browser overwrite disabled</button></div><p class="muted compact top-gap">Last cloud sync: ${escapeHtml(centralStatus.lastSyncedAt ? new Date(centralStatus.lastSyncedAt).toLocaleString() : 'Never')}</p>`;
     systemGrid.prepend(card);
 
     $('#centralActor').addEventListener('change', (input) => {
       localStorage.setItem(ACTOR_STORAGE, input.target.value);
       toast(`Updates will be recorded as ${input.target.value}`);
     });
-    $('#saveCentralKeyBtn').addEventListener('click', async () => {
-      const key = $('#centralSyncKey').value.trim();
-      if (!key) {
-        localStorage.removeItem(APP_SYNC_KEY_STORAGE);
-        centralStatus.connected = false;
-        toast('Central sync key cleared');
-        renderTab();
-        return;
-      }
-      localStorage.setItem(APP_SYNC_KEY_STORAGE, key);
-      await checkCentralStatus(false);
-      await pullCloudEvents(true);
-    });
+    try { localStorage.removeItem(APP_SYNC_KEY_STORAGE); } catch (error) { /* storage may be blocked */ }
     $('#pullCentralBtn').addEventListener('click', () => pullCloudEvents(true));
     $('#pushCentralBtn').addEventListener('click', () => {
-      if (!confirm('Overwrite the central Google Sheet with the event records currently stored in this browser?')) return;
-      pushCloudEvents('Manual browser-to-cloud overwrite', true);
+      toast('Browser overwrite is disabled. The sheet stays the record.');
     });
   };
 
@@ -203,6 +196,9 @@
 
   const browserHandleDocumentFiles = handleDocumentFiles;
   handleDocumentFiles = async function(fileList) {
+    if (typeof documentMutationsEnabled === 'function' && !documentMutationsEnabled()) {
+      return browserHandleDocumentFiles(fileList);
+    }
     const event = current();
     if (!event || !fileList?.length) return;
     if (!centralStatus.configured || !appSyncKey()) {
@@ -265,9 +261,13 @@
 
   const browserOpenDocument = openDocument;
   openDocument = async function(docId) {
+    if (typeof documentMutationsEnabled === 'function' && !documentMutationsEnabled()) {
+      return browserOpenDocument(docId);
+    }
     const doc = current()?.documents.find(item => item.id === docId);
-    if (doc?.driveUrl) {
-      window.open(doc.driveUrl, '_blank', 'noopener');
+    const source = typeof resolveDocumentSourceUrl === 'function' ? resolveDocumentSourceUrl(doc) : null;
+    if (source && source.ok) {
+      window.open(source.url, '_blank', 'noopener');
       return;
     }
     return browserOpenDocument(docId);
@@ -275,9 +275,13 @@
 
   const browserDownloadDocument = downloadDocument;
   downloadDocument = async function(docId) {
+    if (typeof documentMutationsEnabled === 'function' && !documentMutationsEnabled()) {
+      return browserDownloadDocument(docId);
+    }
     const doc = current()?.documents.find(item => item.id === docId);
-    if (doc?.downloadUrl || doc?.driveUrl) {
-      window.open(doc.downloadUrl || doc.driveUrl, '_blank', 'noopener');
+    const source = typeof resolveDocumentSourceUrl === 'function' ? resolveDocumentSourceUrl(doc) : null;
+    if (source && source.ok) {
+      window.open(source.url, '_blank', 'noopener');
       return;
     }
     return browserDownloadDocument(docId);
@@ -285,6 +289,9 @@
 
   const browserRemoveDocument = removeDocument;
   removeDocument = async function(docId) {
+    if (typeof documentMutationsEnabled === 'function' && !documentMutationsEnabled()) {
+      return browserRemoveDocument(docId);
+    }
     const event = current();
     const doc = event?.documents.find(item => item.id === docId);
     if (!doc?.driveFileId) return browserRemoveDocument(docId);

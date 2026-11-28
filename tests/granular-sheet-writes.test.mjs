@@ -300,5 +300,8 @@ assert.match(masterSrc, /Save with Note/);
 assert.match(masterSrc, /Skip (?:&|&amp;) Save/);
 assert.match(masterSrc, /Add a quick note \(optional\)/);
 assert.match(masterSrc, /Change History/);
+assert.match(masterSrc, /changeHistory|changeLog/);
+assert.match(masterSrc, /old_value|oldValue/);
+assert.match(masterSrc, /writesPerformed/);
 
 console.log('granular-sheet-writes.test.mjs: ok');

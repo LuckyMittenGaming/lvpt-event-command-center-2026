@@ -147,6 +147,7 @@ $Script:LocalPhaseFiles = @(
   'tests/source-reliability.test.mjs'
   'tests/sms-scan-health.test.mjs'
   'tests/crm-attribution.test.mjs'
+  'tests/event-detail-ux.test.mjs'
   'tests/gmail-ingest.test.cjs'
   'tests/approval-idempotency.test.mjs'
   'tests/operational-reports.test.mjs'

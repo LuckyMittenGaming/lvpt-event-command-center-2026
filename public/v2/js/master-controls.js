@@ -61,9 +61,47 @@
     return '';
   }
 
+  function normalizeChangeEntry(row) {
+    if (!row || typeof row !== 'object') return null;
+    const field = row.field == null ? '' : String(row.field);
+    const oldValue = row.oldValue != null ? row.oldValue
+      : (row.old_value != null ? row.old_value : '');
+    const newValue = row.newValue != null ? row.newValue
+      : (row.new_value != null ? row.new_value : '');
+    const timestamp = row.timestamp == null ? '' : String(row.timestamp);
+    const actor = row.actor == null ? '' : String(row.actor);
+    const note = row.note == null ? '' : String(row.note);
+    const source = row.source == null ? '' : String(row.source);
+    const diff = row.diff || formatDiff(field, oldValue, newValue);
+    return {
+      timestamp,
+      actor,
+      field,
+      oldValue,
+      newValue,
+      old_value: oldValue,
+      new_value: newValue,
+      note,
+      source,
+      diff
+    };
+  }
+
+  function changeHistoryRows(event) {
+    if (!event || typeof event !== 'object') return [];
+    const primary = Array.isArray(event.changeHistory) ? event.changeHistory : null;
+    const fallback = Array.isArray(event.changeLog) ? event.changeLog : null;
+    const rows = primary && primary.length ? primary : (fallback || []);
+    return rows.map(normalizeChangeEntry).filter(Boolean);
+  }
+
   function changeHistory(event) {
-    const rows = Array.isArray(event && event.changeHistory) ? event.changeHistory : [];
-    return rows.slice().reverse();
+    const rows = changeHistoryRows(event);
+    // Prefer newest-first. If timestamps exist, sort by them; otherwise keep array order
+    // (optimistic prepends place newest at index 0).
+    const dated = rows.every((row) => row.timestamp);
+    if (!dated) return rows.slice();
+    return rows.slice().sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp)));
   }
 
   function ensureNoteModal() {
@@ -116,6 +154,25 @@
     });
   }
 
+  function overrideWriteFailed(result) {
+    if (!result || typeof result !== 'object') return true;
+    if (result.ok === false) return true;
+    if (result.writesPerformed === false) return true;
+    return false;
+  }
+
+  function overrideFailureMessage(result) {
+    if (!result || typeof result !== 'object') {
+      return 'Override failed: no response from the server.';
+    }
+    if (result.message) return String(result.message);
+    if (result.ok === false) return 'Override failed: the server reported ok: false.';
+    if (result.writesPerformed === false) {
+      return 'Override was not written to the sheet (writesPerformed: false). Change History was not updated.';
+    }
+    return 'Override failed.';
+  }
+
   async function postJson(url, body) {
     const response = await fetch(url, {
       method: 'POST',
@@ -124,7 +181,7 @@
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body)
     });
-    const data = await response.json().catch(() => ({ message: 'Invalid server response.' }));
+    const data = await response.json().catch(() => ({ ok: false, writesPerformed: false, message: 'Invalid server response.' }));
     if (!response.ok) {
       const error = new Error(data.message || `Request failed (${response.status})`);
       error.status = response.status;
@@ -177,16 +234,32 @@
     }
     if (field === 'eventDate') event.eventDate = value;
     if (field === 'followUpSnoozeUntil') event.followUpSnoozeUntil = value;
-    const history = Array.isArray(event.changeHistory) ? event.changeHistory : [];
-    history.push({
-      timestamp: (result && result.changeLog && result.changeLog.timestamp) || new Date().toISOString(),
-      field,
-      old_value: result && result.oldValue,
-      new_value: value,
-      note: note || '',
-      diff: formatDiff(field, result && result.oldValue, value)
+
+    const log = result && result.changeLog && typeof result.changeLog === 'object' ? result.changeLog : null;
+    const oldValue = (result && result.oldValue != null) ? result.oldValue
+      : (log && (log.old_value != null || log.oldValue != null)
+        ? (log.old_value != null ? log.old_value : log.oldValue)
+        : '');
+    const newValue = (result && result.newValue != null) ? result.newValue
+      : (log && (log.new_value != null || log.newValue != null)
+        ? (log.new_value != null ? log.new_value : log.newValue)
+        : value);
+    const entry = normalizeChangeEntry({
+      timestamp: (log && log.timestamp) || (result && result.timestamp) || new Date().toISOString(),
+      actor: (log && log.actor) || (result && result.actor) || 'Owner',
+      field: (log && log.field) || field,
+      oldValue,
+      newValue,
+      note: note || (result && result.note) || (log && log.note) || '',
+      source: (log && log.source) || (result && result.source) || 'Command Center',
+      diff: (result && result.diff) || formatDiff(field, oldValue, newValue)
     });
-    event.changeHistory = history;
+    const history = changeHistoryRows(event);
+    // Optimistic prepend so Change History updates immediately.
+    event.changeHistory = [entry].concat(history);
+    if (Array.isArray(event.changeLog)) {
+      event.changeLog = event.changeHistory.slice();
+    }
     return event;
   }
 
@@ -226,9 +299,10 @@
     const body = rows.length
       ? `<ul class="change-history-list">${rows.map((row) => {
         const when = esc(row.timestamp || '');
-        const diff = esc(row.diff || formatDiff(row.field, row.old_value, row.new_value));
+        const actor = text(row.actor) ? `<span class="muted"> · ${esc(row.actor)}</span>` : '';
+        const diff = esc(row.diff || formatDiff(row.field, row.old_value != null ? row.old_value : row.oldValue, row.new_value != null ? row.new_value : row.newValue));
         const note = text(row.note) ? `<span class="muted"> · Note: ${esc(row.note)}</span>` : '';
-        return `<li><strong>${when}</strong> — ${diff}${note}</li>`;
+        return `<li><strong>${when}</strong>${actor} — ${diff}${note}</li>`;
       }).join('')}</ul>`
       : '<p class="muted">No Change History rows on this record yet.</p>';
     return `<details class="workspace-accordion" data-workspace-section="change-history" data-event-id="${esc(event && event.id || '')}" open>
@@ -287,6 +361,11 @@
     FIELD_LABELS,
     formatDiff,
     currentValue,
+    normalizeChangeEntry,
+    changeHistoryRows,
+    changeHistory,
+    overrideWriteFailed,
+    overrideFailureMessage,
     promptOptionalNote,
     saveEventOverride,
     saveBusinessExpense,

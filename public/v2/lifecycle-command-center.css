@@ -66,6 +66,13 @@
 .master-controls-grid [data-span="full"]{grid-column:1/-1}
 .change-history-list{margin:0;padding-left:18px}
 .change-history-list li{margin:6px 0;font-size:12px;line-height:1.45;overflow-wrap:break-word}
+.override-error-banner{margin:10px 0;max-width:100%;overflow-wrap:break-word}
+.note-bullet-wrap{margin-top:6px;min-width:0;max-width:100%}
+.note-bullet-list{margin:0;padding:0 0 0 1.1rem;list-style:disc;max-width:100%;min-width:0}
+.note-bullet-list li{margin:0.28rem 0;padding:0;color:#e4e4e7;font-size:13px;font-weight:650;line-height:1.45;overflow-wrap:anywhere;word-break:normal;max-width:100%}
+.note-bullet-list li::marker{color:rgba(250,204,21,.72);font-size:0.85em}
+.note-bullet-list .mail-pill{margin:2px 4px 2px 0;white-space:normal;max-width:100%;overflow-wrap:anywhere}
+@media(max-width:280px){.note-bullet-list{padding-left:1rem}.note-bullet-list li{font-size:12px;line-height:1.4}}
 .pipeline-card[draggable="true"]{cursor:grab}
 .pipeline-card.is-dragging{opacity:.55}
 .pipeline-cards.is-drop-target{outline:2px dashed rgba(250,204,21,.65);outline-offset:2px;border-radius:12px}

@@ -249,6 +249,125 @@
   };
 });
 
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) Object.assign(module.exports, api);
+  if (root) root.LVPTEventDetailNotes = api;
+})(typeof window === 'undefined' ? null : window, function () {
+  'use strict';
+
+  const ABBREVIATION_RE = /\b(?:Mr|Ms|Mrs|Jr|Sr|Inc|LLC|Ltd|Co|Dr|Prof|e\.g|i\.e|vs|etc)\./gi;
+  const URL_RE = /https?:\/\/[^\s<>"']+/gi;
+  const MONEY_RE = /\$\d{1,3}(?:,\d{3})*(?:\.\d+)?/g;
+  const DECIMAL_RE = /\b\d+\.\d+\b/g;
+  const BULLET_SPLIT_RE = /(?:^|\n)\s*[-*•]\s+/;
+  const SENTENCE_SPLIT_RE = /\. (?=[A-Z0-9])/;
+
+  function escapeNoteHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[char]));
+  }
+
+  function protectFragileSpans(text) {
+    const slots = [];
+    const stash = (match) => {
+      const key = `\u0000${slots.length}\u0000`;
+      slots.push(match);
+      return key;
+    };
+    let out = String(text ?? '');
+    out = out.replace(URL_RE, stash);
+    out = out.replace(MONEY_RE, stash);
+    out = out.replace(DECIMAL_RE, stash);
+    out = out.replace(ABBREVIATION_RE, stash);
+    return { text: out, slots };
+  }
+
+  function restoreFragileSpans(text, slots) {
+    return String(text ?? '').replace(/\u0000(\d+)\u0000/g, (_, index) => {
+      const value = slots[Number(index)];
+      return value == null ? '' : value;
+    });
+  }
+
+  function splitSentencesSafely(block) {
+    const raw = String(block ?? '').trim();
+    if (!raw) return [];
+    if (raw.length <= 160) return [raw];
+    const protectedBlock = protectFragileSpans(raw);
+    const parts = protectedBlock.text.split(SENTENCE_SPLIT_RE);
+    if (parts.length <= 1) return [raw];
+    const rebuilt = [];
+    for (let i = 0; i < parts.length; i += 1) {
+      let piece = parts[i].trim();
+      if (!piece) continue;
+      if (i < parts.length - 1 && !/\.$/.test(piece)) piece += '.';
+      rebuilt.push(restoreFragileSpans(piece, protectedBlock.slots).trim());
+    }
+    return rebuilt.filter(Boolean);
+  }
+
+  function splitNotesToBullets(value) {
+    const raw = String(value ?? '').replace(/\r\n/g, '\n').trim();
+    if (!raw) return [];
+
+    let chunks = [];
+    if (BULLET_SPLIT_RE.test(`\n${raw}`)) {
+      chunks = (`\n${raw}`).split(BULLET_SPLIT_RE).map((part) => part.trim()).filter(Boolean);
+    } else {
+      chunks = raw.split(/\n+/).map((part) => part.trim()).filter(Boolean);
+    }
+
+    const bullets = [];
+    chunks.forEach((chunk) => {
+      const cleaned = chunk.replace(/^[-*•]\s+/, '').trim();
+      if (!cleaned) return;
+      if (cleaned.length > 160 && !/\n/.test(cleaned)) {
+        const sentences = splitSentencesSafely(cleaned);
+        if (sentences.length > 1) {
+          sentences.forEach((sentence) => bullets.push(sentence));
+          return;
+        }
+      }
+      bullets.push(cleaned);
+    });
+    return bullets;
+  }
+
+  function linkifyNoteLinks(value) {
+    if (value == null || value === '') return '';
+    const raw = String(value);
+    const re = /https:\/\/mail\.google\.com\/mail\/#all\/[A-Za-z0-9_-]+|https?:\/\/[^\s<>"']+/g;
+    const parts = [];
+    let last = 0;
+    let match;
+    while ((match = re.exec(raw))) {
+      if (match.index > last) parts.push(escapeNoteHtml(raw.slice(last, match.index)));
+      const href = match[0];
+      const isGmail = /^https:\/\/mail\.google\.com\/mail\/#all\//.test(href);
+      const label = isGmail ? 'Open email ↗' : 'Open link ↗';
+      parts.push(`<a class="mail-pill" href="${escapeNoteHtml(href)}" target="_blank" rel="noopener">${label}</a>`);
+      last = match.index + href.length;
+    }
+    if (last < raw.length) parts.push(escapeNoteHtml(raw.slice(last)));
+    return parts.join('');
+  }
+
+  function formatNotesBulletListHtml(value) {
+    const bullets = splitNotesToBullets(value);
+    if (!bullets.length) return '';
+    return `<ul class="note-bullet-list">${bullets.map((item) => `<li>${linkifyNoteLinks(item)}</li>`).join('')}</ul>`;
+  }
+
+  return {
+    splitNotesToBullets,
+    splitSentencesSafely,
+    linkifyNoteLinks,
+    formatNotesBulletListHtml
+  };
+});
+
 if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
   const VIEW_KEY = 'lvptCommandCenterView';
   const APP_KEY = 'lvptAppSyncKey';
@@ -260,6 +379,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
   const financeApi = () => window.LVPTEventFinance;
   const cadenceApi = () => window.LVPTFollowUpCadence;
   const masterApi = () => window.LVPTMasterControls;
+  const notesApi = () => window.LVPTEventDetailNotes;
   const HISTORICAL_PROPOSAL_STATUS = 'Historical reference, not verified';
   const proposals = [
     { id:'proposal-nium', client:'NIUM', title:'NIUM VIP Casino Lounge', project:'lvpt-nium-proposal', url:'https://lvpt-nium-proposal.vercel.app/', status:HISTORICAL_PROPOSAL_STATUS, updated:'2026-07-16', eventId:'evt-nium-2026', tags:['Palms Place','Casino Night','Custom Assets','Transportation'], notes:'Enterprise proposal with venue comparisons, custom chips/cards/felts, premium catering, open bar and transportation.' },
@@ -790,6 +910,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
     let valueHtml;
     if (missing) {
       valueHtml = '<span class="status-pill status-pill--missing">Unavailable</span>';
+    } else if (options.bullets && notesApi() && typeof notesApi().formatNotesBulletListHtml === 'function') {
+      valueHtml = `<div class="note-bullet-wrap">${notesApi().formatNotesBulletListHtml(value)}</div>`;
     } else if (options.html) {
       valueHtml = `<strong>${value}</strong>`;
     } else if (options.money) {
@@ -1011,12 +1133,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
       workspaceSection(eventId, 'client-contact', 'Client and contact', kpi(`${recordedLine('Company / client', event.company)}${recordedLine('Contact name', event.contactName)}${recordedLine('Contact email', event.contactEmail)}${recordedLine('Contact phone', event.contactPhone)}${recordedLine('Event type', event.eventType)}`), { open: true, missing: clientMissing }),
       workspaceSection(eventId, 'discovery', 'Discovery and setup', kpi(`${recordedLine('Planning', setup.planningStage)}${recordedLine('Budget range', setup.budgetRange)}${recordedLine('Venue status', setup.venueStatus)}${recordedLine('Owner', setup.internalOwner)}${recordedLine('Stakeholders', setup.stakeholders, { full: true })}${recordedLine('Next action', event.nextAction, { full: true })}`), { open: true, missing: discoveryMissing }),
       workspaceSection(eventId, 'date-venue', 'Event date and venue', kpi(`${recordedLine('Event date', event.eventDate ? dateLabel(event.eventDate, event) : '')}${recordedLine('Venue', event.venue)}${recordedLine('City', event.city)}${recordedLine('State', event.state)}${recordedLine('Time zone', setup.timeZone || eventTz(event))}${recordedLine('Venue contact', setup.venueContact)}`), { open: true, missing: dateMissing }),
-      workspaceSection(eventId, 'goals', 'Event goals', kpi(`${recordedLine('Primary goal', setup.primaryGoal)}${recordedLine('Event goal', event.eventGoal, { full: true })}${recordedLine('Event format', event.eventFormat)}${recordedLine('Client expectations', event.clientExpectations, { full: true })}${recordedLine('Known risks', event.knownRisks, { full: true })}${recordedLine('Guest count', guestCount)}`), { open: true, missing: goalsMissing }),
+      workspaceSection(eventId, 'goals', 'Event goals', kpi(`${recordedLine('Primary goal', setup.primaryGoal)}${recordedLine('Event goal', event.eventGoal, { full: true })}${recordedLine('Event format', event.eventFormat)}${recordedLine('Client expectations', event.clientExpectations, { full: true })}${recordedLine('Known risks', event.knownRisks, { full: true, bullets: true })}${recordedLine('Guest count', guestCount)}`), { open: true, missing: goalsMissing }),
       workspaceSection(eventId, 'quote-payment', 'Quote / Line Items', `${kpi(`${recordedLine('Recorded target quote', targetLabel, { money: Boolean(targetLabel) })}${recordedLine('Priced line items', pricedLabel, { money: Boolean(pricedLabel) && pricedLabel !== 'Recorded zero' })}${recordedLine('Payment status', payment.status)}${recordedLine('Amount paid (event payment field)', paymentAmount, { money: Boolean(paymentAmount) })}${recordedLine('Deposit required', depositAmount, { money: Boolean(depositAmount) })}${recordedLine('Balance due date', payment.balanceDueDate)}`)}<p class="muted">A budget is not a quote. Payment initiated is not owner-confirmed receipt. Ledger invoices for this event are listed above.</p><ul>${quoteLines}</ul>`, { open: false, count: quoteLineCount, missing: quoteMissing }),
       workspaceSection(eventId, 'compliance', 'Compliance', `<ul>${compliance}</ul>`, { open: false, count: complianceRows.length }),
       workspaceSection(eventId, 'documents', 'Documents', documentRows(event), { open: false, count: docRows }),
       workspaceSection(eventId, 'run-of-show', 'Run of show', kpi(`${recordedLine('Start', startLabel)}${recordedLine('End', endLabel)}${recordedLine('Setup access', setupAccess)}${recordedLine('Strike', strikeLabel)}${recordedLine('Experience duration', setup.experienceDuration)}${recordedLine('Training format', setup.trainingFormat)}${recordedLine('Game format', setup.gameFormat)}`), { open: true, missing: runMissing }),
-      workspaceSection(eventId, 'logistics', 'Logistics', kpi(`${recordedLine('Parking / loading', setup.parkingInstructions, { full: true })}${recordedLine('Travel / lodging', setup.travelNeeds, { full: true })}${recordedLine('Power / internet', setup.powerInternet)}${recordedLine('Accessibility', setup.accessibilityNeeds, { full: true })}${recordedLine('Layout / floor plan', setup.layoutNotes, { full: true })}${recordedLine('Production notes', setup.productionNotes, { full: true })}${recordedLine('Equipment source', setup.equipmentSource)}${recordedLine('AV needed', setup.avNeeded)}`), { open: true, missing: logisticsMissing }),
+      workspaceSection(eventId, 'logistics', 'Logistics', kpi(`${recordedLine('Parking / loading', setup.parkingInstructions, { full: true })}${recordedLine('Travel / lodging', setup.travelNeeds, { full: true })}${recordedLine('Power / internet', setup.powerInternet)}${recordedLine('Accessibility', setup.accessibilityNeeds, { full: true })}${recordedLine('Layout / floor plan', setup.layoutNotes, { full: true })}${recordedLine('Production notes', setup.productionNotes, { full: true, bullets: true })}${recordedLine('Equipment source', setup.equipmentSource)}${recordedLine('AV needed', setup.avNeeded)}`), { open: true, missing: logisticsMissing }),
       workspaceSection(eventId, 'communications', 'Communications', `${communicationRows(event)}<div class="kpi-autofit prop-rows top-gap">${recordedLine('Gmail keywords', setup.gmailKeywords)}${recordedLine('Communication notes', notesHtml ? notesHtml : '', notesHtml ? { html: true, full: true } : { full: true })}</div>`, { open: false, count: mailRows }),
       workspaceSection(eventId, 'crm-attribution', 'CRM attribution', `<div class="kpi-autofit prop-rows" data-crm-record-attribution>${recordedLine('Acquisition source', acquisitionLabel)}${recordedLine('Recorded lead source', acquired.leadSource || '')}${recordedLine('UTM source', acquired.utmSource || '')}${recordedLine('UTM campaign', acquired.utmCampaign || '')}<div data-span="full"><span>Communication channel</span><strong>Not inferred from acquisition. Channel evidence stays on Communications / Action Required.</strong></div></div>`, { open: false }),
       workspaceSection(eventId, 'post-event', 'Post-event obligations', `${kpi(`${recordedLine('Client feedback', post.clientFeedback, { full: true })}${recordedLine('What went well', post.whatWentWell, { full: true })}${recordedLine('Pain points', post.painPoints, { full: true })}${recordedLine('Changes next time', post.changesForNextTime, { full: true })}${recordedLine('Review requested', reviewRequested)}${recordedLine('Review received', reviewReceived)}${recordedLine('Rebooking likelihood', post.rebookingLikelihood)}`)}<p class="muted">A past event date does not close open tasks, vendor bills, or payouts by itself.</p>`, { open: false, missing: postMissing }),
@@ -1155,12 +1277,84 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
     return `<div class="pipeline-card" draggable="true" tabindex="0" data-pipeline-card data-event-id="${escapeHtml(event.id)}" data-stage="${escapeHtml(laneOf(event).stage)}" data-acquisition-kind="${escapeHtml(acquired.kind)}"><strong>${escapeHtml(title)}</strong><p>${escapeHtml(laneOf(event).raw || 'Status not recorded')} · ${dateLabel(event.eventDate, event)}</p><p class="muted" data-crm-acquisition>${escapeHtml(acquired.acquisitionText)}</p><div class="pipeline-card-meta"><span>${moneyAwareHtml(value)}</span><button type="button" class="btn small" data-open-event="${escapeHtml(event.id)}">Open</button></div><p class="pipeline-card-next">Next: ${escapeHtml(next)}${sheetLinked ? ' · Proposal linked' : ''}</p></div>`;
   }
 
-  async function refreshAfterOverride() {
+  function showOverrideErrorBanner(message, eventId) {
+    const text = String(message || 'Override failed.');
+    const record = Array.from(document.querySelectorAll('[data-record-event]')).find((node) => (
+      !eventId || node.getAttribute('data-record-event') === eventId
+    )) || document.querySelector('[data-record-event]');
+    const host = record || document.getElementById('commandView') || document.body;
+    if (!host) {
+      toast(text);
+      return;
+    }
+    let banner = host.querySelector('[data-override-error-banner]');
+    if (!banner) {
+      banner = document.createElement('p');
+      banner.className = 'hub-warning override-error-banner';
+      banner.setAttribute('data-override-error-banner', '1');
+      banner.setAttribute('role', 'alert');
+      const controls = host.querySelector('[data-master-controls]');
+      if (controls && controls.parentNode) controls.parentNode.insertBefore(banner, controls.nextSibling);
+      else host.insertBefore(banner, host.firstChild);
+    }
+    banner.textContent = text;
+    banner.hidden = false;
+    toast(text);
+  }
+
+  function clearOverrideErrorBanner(scope) {
+    const root = scope || document;
+    root.querySelectorAll('[data-override-error-banner]').forEach((node) => {
+      node.remove();
+    });
+  }
+
+  function rerenderChangeHistory(event) {
+    const api = masterApi();
+    if (!api || !event || !event.id) return;
+    const html = api.changeHistoryAccordion(event);
+    const nodes = Array.from(document.querySelectorAll('[data-workspace-section="change-history"]'))
+      .filter((node) => node.getAttribute('data-event-id') === event.id);
+    if (!nodes.length) return;
+    nodes.forEach((node) => {
+      node.outerHTML = html;
+    });
+  }
+
+  function preserveChangeHistory(eventId, snapshot) {
+    if (!eventId || !Array.isArray(snapshot) || !snapshot.length) return;
+    const event = eventById(eventId);
+    if (!event) return;
+    const api = masterApi();
+    const incoming = api && typeof api.changeHistoryRows === 'function'
+      ? api.changeHistoryRows(event)
+      : (Array.isArray(event.changeHistory) ? event.changeHistory : (Array.isArray(event.changeLog) ? event.changeLog : []));
+    const keyOf = (row) => [
+      row.timestamp || '',
+      row.field || '',
+      row.old_value != null ? row.old_value : row.oldValue,
+      row.new_value != null ? row.new_value : row.newValue,
+      row.note || ''
+    ].join('|');
+    const seen = new Set(incoming.map(keyOf));
+    const merged = snapshot.slice();
+    incoming.forEach((row) => {
+      const key = keyOf(row);
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(row);
+      }
+    });
+    event.changeHistory = merged;
+  }
+
+  async function refreshAfterOverride(eventId, historySnapshot) {
     if (typeof window.lvptReloadSheetSnapshot === 'function') {
       await window.lvptReloadSheetSnapshot(true);
     } else if (typeof pullCloudEvents === 'function') {
       await pullCloudEvents(false);
     }
+    preserveChangeHistory(eventId, historySnapshot);
     renderCommandView();
   }
 
@@ -1177,6 +1371,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
     }
     const oldValue = api.currentValue(event, field);
     if (String(oldValue) === String(value)) return false;
+    clearOverrideErrorBanner(document);
     try {
       const outcome = await api.confirmAndSaveOverride({
         eventId,
@@ -1186,12 +1381,23 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
         actor: localStorage.getItem('lvptCurrentActor') || 'Owner'
       });
       if (outcome.cancelled) return false;
-      api.applyLocalOverride(event, field, value, outcome.result && outcome.result.note, outcome.result);
-      toast(outcome.result && outcome.result.diff ? outcome.result.diff : 'Override saved');
-      await refreshAfterOverride();
+      const result = outcome.result || {};
+      if (api.overrideWriteFailed(result)) {
+        showOverrideErrorBanner(api.overrideFailureMessage(result), eventId);
+        return false;
+      }
+      api.applyLocalOverride(event, field, value, result.note || '', result);
+      // Show the saved Change History row immediately, before the next full Sheet reload.
+      rerenderChangeHistory(event);
+      const historySnapshot = Array.isArray(event.changeHistory) ? event.changeHistory.slice() : [];
+      toast(result.diff ? result.diff : 'Override saved');
+      await refreshAfterOverride(eventId, historySnapshot);
       return true;
     } catch (error) {
-      toast(error && error.message ? error.message : 'Override failed');
+      const message = (error && error.body && (error.body.message || error.body.reason))
+        || (error && error.message)
+        || 'Override failed';
+      showOverrideErrorBanner(message, eventId);
       return false;
     }
   }

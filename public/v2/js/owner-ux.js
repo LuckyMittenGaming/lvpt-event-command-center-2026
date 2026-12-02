@@ -33,7 +33,7 @@
     s.bar.querySelector('[data-prev]').disabled=s.page===0;s.bar.querySelector('[data-next]').disabled=s.page>=pages-1;s.bar.hidden=n<=s.size&&n>0;
   }
   function compact(view,name){
-    paintNav();if(!view||view.querySelector('[data-lvpt-compact]'))return;
+    paintNav();paintCapabilities(view);if(!view||view.querySelector('[data-lvpt-compact]'))return;
     const groups=name==='pipeline'?all('.pipeline-cards',view).map(host=>({host,items:all(':scope > .pipeline-card',host)})):
       name==='followup'?all('.followup-grid',view).map(host=>({host,items:all(':scope > .followup-item',host)})):
       name==='finance'?all('.hub-table tbody',view).map(host=>({host,items:all(':scope > tr',host).filter(r=>!r.querySelector('[colspan]'))})):null;
@@ -59,14 +59,14 @@
     }
     input.oninput=apply;size.onchange=apply;apply();
   }
-  function actionPage(view,matched){const host=$('.action-list',view);if(host)paginate(host,all('.action-card',host),matched,10)}
+  function actionPage(view,matched){const host=$('.action-list',view);if(host)paginate(host,all('.action-card',host),matched,10);paintCapabilities(view)}
   function groupContacts(events){
     const groups=new Map();
     for(const e of events||[]){
       if(!e||!e.id)continue;const email=String(e.contactEmail||'').trim().toLowerCase();
       const key=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)?'email:'+email:'record:'+e.id;
       if(!groups.has(key))groups.set(key,{key,email:key.startsWith('email:')?email:'',name:e.contactName||e.company||'Unknown contact',company:e.company||'',events:[],messages:[]});
-      const g=groups.get(key);g.events.push(e);for(const m of (e.emailActivity||[]))if(m&&m.id&&!g.messages.some(x=>x.id===m.id))g.messages.push(m);
+      const g=groups.get(key);g.events.push(e);for(const m of (e.emailActivity||[])){const addresses=[m?.from,m?.to,m?.cc].join(' ').toLowerCase().match(/[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}/g)||[];if(g.email&&addresses.includes(g.email)&&m?.id&&!g.messages.some(x=>x.id===m.id))g.messages.push(m);}
     }
     return [...groups.values()].sort((a,b)=>a.name.localeCompare(b.name));
   }
@@ -81,7 +81,7 @@
       body.innerHTML='<div class="lvpt-list-tools"><label>Find a client <input class="input" type="search" placeholder="Name, company or email"></label></div><p class="muted">Exact email matches only; missing emails remain separate. Lifetime value is recorded client receipts from linked records, not verified bank deposits. History covers collected Gmail activity only.</p><div data-contact-list></div>';
       const host=$('[data-contact-list]',body), l=labels();
       for(const g of groups){
-        const amounts=g.events.map(e=>by.get(e.id));const qualified=amounts.length&&amounts.every(x=>x&&!x.totalsIncomplete&&Number.isSafeInteger(x.collectedCents));
+        const amounts=g.events.map(e=>by.get(e.id));const qualified=amounts.length&&amounts.every(x=>x&&x.totalsIncomplete===false&&Number.isSafeInteger(x.collectedCents));
         const value=qualified?money(amounts.reduce((s,x)=>s+x.collectedCents,0)):'Unavailable';
         const card=document.createElement('details');card.className='lvpt-contact-card';
         card.innerHTML='<summary><strong>'+esc(g.name)+'</strong><span>'+esc(g.company)+'</span><span>'+esc(value)+'</span><span>'+g.events.length+' '+esc(l.many.toLowerCase())+'</span></summary><p>'+esc(g.email||'Email not recorded')+'</p><h3>'+esc(l.many)+'</h3><ul>'+g.events.map(e=>'<li><button type="button" class="btn small" data-crm-event="'+esc(e.id)+'">'+esc(e.eventName||e.id)+'</button> '+esc(e.status||'Unknown')+'</li>').join('')+'</ul><h3>Collected communication history ('+g.messages.length+')</h3><div data-crm-history></div>';
@@ -99,8 +99,9 @@
     const r=await fetch(url,{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'content-type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
     const d=await r.json().catch(()=>({}));if(!r.ok||d.ok!==true)throw Error(r.status===401?'Owner sign-in required.':d.message||'The action could not be saved.');return d;
   }
-  let capability=null;
-  async function capabilityCheck(){try{const r=await request('/api/sync/owner-actions');capability=r.available===true;return capability}catch{capability=false;return false}}
+  let capability=null, capabilityPromise=null;
+  async function capabilityCheck(){if(capabilityPromise)return capabilityPromise;capabilityPromise=request('/api/sync/owner-actions').then(r=>capability=r.available===true).catch(()=>capability=false).finally(()=>{capabilityPromise=null});return capabilityPromise}
+  function paintCapabilities(view){if(!view)return;const buttons=all('[data-owner-task],[data-owner-lead],[data-owner-payment]',view);if(!buttons.length)return;buttons.forEach(b=>{b.disabled=true;b.title='Checking write availability'});capabilityCheck().then(ok=>{if(!view.isConnected)return;buttons.forEach(b=>{if(b.isConnected){b.disabled=!ok;b.title=ok?'':'Spreadsheet write bridge not enabled'}});if(!ok&&!view.querySelector('[data-owner-write-note]')){const p=document.createElement('p');p.dataset.ownerWriteNote='1';p.className='muted';p.textContent='New task, payment and lead actions are not enabled on the spreadsheet backend. Existing status, snooze and expense controls remain separate.';view.querySelector('.command-view-body')?.prepend(p)}})}
   async function directAction(kind,fields,button){
     if(!await capabilityCheck()){alert('This action needs the spreadsheet write bridge to be enabled. Nothing was changed.');return}
     if(button)button.disabled=true;
@@ -124,6 +125,7 @@
     const lead=e.target.closest('[data-owner-lead]');if(lead){const name=prompt('Lead / project name');if(!name?.trim())return;const contact=prompt('Contact name')||'';const email=prompt('Contact email (optional)')||'';const company=prompt('Company (optional)')||'';await directAction('createLead',{name,contact,email,company},lead);return}
     const pay=e.target.closest('[data-owner-payment]');if(pay){const amount=prompt('Additional payment received (USD)');if(!amount)return;const reference=prompt('Receipt / transaction reference (required)');if(!reference?.trim())return;await directAction('logPayment',{paymentId:pay.dataset.ownerPayment,eventId:pay.dataset.ownerEvent,amount,reference},pay)}
   });
-  window.LVPTOwnerUX={paintNav,compact,actionPage,contacts,settings,taskButton,groupContacts};
+  window.LVPTOwnerUX={paintNav,compact,actionPage,contacts,settings,taskButton,groupContacts,paintCapabilities};
   paintNav();
+  if(window.lvptSheetSnapshot?.state==='ready'&&typeof render==='function')render();
 })();

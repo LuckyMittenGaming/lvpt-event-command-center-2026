@@ -732,11 +732,13 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
     }
     if (detail && detail.mode === 'record') {
       renderRecord(view, detail.eventId);
+      window.LVPTOwnerUX?.paintCapabilities(view);
       return;
     }
     if (commandView === 'overview') {
       renderOverview(view);
       if (typeof window.lvptPaintOverviewHealth === 'function') window.lvptPaintOverviewHealth();
+      window.LVPTOwnerUX?.paintCapabilities(view);
       return;
     }
     if (commandView === 'contacts') { window.LVPTOwnerUX?.contacts(view); return; }
@@ -1149,7 +1151,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
       workspaceSection(eventId, 'post-event', 'Post-event obligations', `${kpi(`${recordedLine('Client feedback', post.clientFeedback, { full: true })}${recordedLine('What went well', post.whatWentWell, { full: true })}${recordedLine('Pain points', post.painPoints, { full: true })}${recordedLine('Changes next time', post.changesForNextTime, { full: true })}${recordedLine('Review requested', reviewRequested)}${recordedLine('Review received', reviewReceived)}${recordedLine('Rebooking likelihood', post.rebookingLikelihood)}`)}<p class="muted">A past event date does not close open tasks, vendor bills, or payouts by itself.</p>`, { open: false, missing: postMissing }),
       workspaceSection(eventId, 'reports', 'Financial Summary & Operational Report', `${operationalReportPanel(buildScopedOperationalReport({ eventId }))}<p class="muted">Print/report output is limited to this validated event id (${escapeHtml(eventId)}). Overall portfolio reports stay off this record. Unknown amounts remain unknown. Target quotes are not added to priced totals. CSV export is omitted.</p><p><button type="button" class="btn small" data-print-record>Print this record</button></p>`, { open: true }),
       masterApi() ? masterApi().changeHistoryAccordion(event) : '',
-      `<p class="muted">Task completion, proposal changes, and document writes stay off until separately approved. Master Controls allow owner-only single-field overrides with Change Log audit. No delete control is on this record.</p>`
+      `<p class="muted lvpt-admin-only">Owner-only single-field controls use the Change Log; document and proposal writes remain separately gated.</p>`
     ].join('');
   }
   function renderRecord(view, eventId) {

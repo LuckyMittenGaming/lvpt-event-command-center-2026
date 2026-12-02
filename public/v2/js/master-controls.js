@@ -281,7 +281,7 @@
     const eventDate = currentValue(event, 'eventDate');
     const snooze = currentValue(event, 'followUpSnoozeUntil');
     return `<section class="master-controls" data-master-controls data-event-id="${esc(event.id)}">
-      <div class="master-controls-head"><strong>Master Controls</strong><span class="muted">Owner override · Change Log audited</span></div>
+      <div class="master-controls-head"><strong>Master Controls</strong><span class="muted lvpt-admin-only">Owner override · Change Log audited</span></div>
       <div class="master-controls-grid">
         <label>Event Status<select class="input" data-master-field="status">${optionsHtml(STATUS_OPTIONS, status)}</select></label>
         <label>Deal Stage<select class="input" data-master-field="pipelineStage">${optionsHtml(DEAL_STAGE_OPTIONS, stage)}</select></label>
@@ -290,7 +290,7 @@
         <label>Event Date<input class="input" type="date" data-master-field="eventDate" value="${esc(eventDate)}" /></label>
         <label>Follow-Up Snooze<input class="input" type="date" data-master-field="followUpSnoozeUntil" value="${esc(snooze)}" /></label>
       </div>
-      <p class="muted compact">Document uploads, task completion, and bulk sheet writes stay off. No delete control is on this record.</p>
+      <p class="muted compact lvpt-admin-only">Document uploads and bulk sheet writes stay disabled.</p>
     </section>`;
   }
 

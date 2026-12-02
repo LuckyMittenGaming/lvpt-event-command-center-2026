@@ -19,10 +19,10 @@
     'js/master-controls.js?v=2026-11-28-change-history',
     'js/lifecycle-command-center.js?v=2026-11-28-owner-session',
     'js/event-finance.js?v=2026-11-27-stage2',
-    'js/unified-hub.js?v=2026-11-28-owner-session',
+    'js/unified-hub.js?v=2026-12-02-cash-ledger',
     'js/responsive-polish-loader.js',
     'js/event-workspace-upgrade.js?v=2026-08-17-task-completion-v4',
-    'js/authoritative-finance.js?v=2026-11-24-session',
+    'js/authoritative-finance.js?v=2026-12-02-cash-ledger',
     'js/sheet-snapshot.js?v=2026-11-28-owner-session',
   ];
 

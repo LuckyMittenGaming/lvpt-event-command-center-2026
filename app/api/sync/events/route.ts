@@ -19,7 +19,15 @@ export async function GET(request: Request) {
         message: 'The sheet response did not include an event list. This is not an empty sheet.'
       }, 502);
     }
-    const events = data.events;
+    // Cash Ledger metadata is internal to the protected operating-picture read.
+    const events = data.events.map((event) => {
+      if (!event || typeof event !== 'object' || Array.isArray(event)) return event;
+      const row = event as Record<string, unknown>;
+      const meta = row.automationMeta;
+      if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return event;
+      const { lvptCashLedgerProjection: _cashProjection, ...safeMeta } = meta as Record<string, unknown>;
+      return { ...row, automationMeta: safeMeta };
+    });
     return jsonNoStore({
       ok: true,
       readOnly: true,

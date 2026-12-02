@@ -46,6 +46,7 @@
         const collected = shown('verifiedClientReceipts', report.verifiedClientReceiptGaps ? null : report.verifiedClientReceiptsCents);
         const counts = picture.report.counts || {};
         grid.innerHTML = [
+          card('Current account balance', picture.cashBalance?.status === 'available' && Number.isSafeInteger(picture.cashBalance.cents) ? money(picture.cashBalance.cents) : 'Unavailable', picture.cashBalance?.status === 'available' ? 'Owner-confirmed opening balance + cleared movements. Opening as of ' + picture.cashBalance.asOf + '. Not a live bank feed or drawable cash.' : 'Cash Ledger unavailable; no estimate substituted.'),
           card('Issued invoices', counts.issuedInvoices ?? '—', `Client payment rows ${counts.clientPaymentRows ?? counts.clientInvoices ?? '—'}. Not invoiced ${counts.notInvoicedRows ?? '—'}. Unknown status ${counts.unknownInvoiceRows ?? '—'}.`),
           card('Ledger-recorded receipts', money(collected), 'Paid in full on the sheet. Not a verified bank receipt. Refunds and Payment Initiated stay out. Any refund leaves profit and contribution unavailable until refund accounting is supported. Incomplete means a conflicting, unidentified, or refund-blocked total.'),
           card('Outstanding', money(shown('openClientExposure', report.openClientExposureCents)), 'Open balances only. A received final is not outstanding.'),

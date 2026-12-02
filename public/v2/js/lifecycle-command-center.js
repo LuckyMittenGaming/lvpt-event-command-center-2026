@@ -487,7 +487,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
     nav.className = 'command-nav';
     nav.setAttribute('aria-label','Command Center sections');
     nav.innerHTML = [
-      ['overview','Overview'],['action','Action Required'],['pipeline','Pipeline'],['active','Active Events'],['archive','Past Events'],['proposals','Proposals'],['followup','Client Follow-Up'],['finance','Event Finance'],['communications','Communications'],['health','Source Health']
+      ['overview','Overview'],['action','Action Required'],['pipeline','Pipeline'],['active','Active Events'],['archive','Past Events'],['proposals','Proposals'],['followup','Client Follow-Up'],['finance','Event Finance'],['communications','Communications'],['contacts','Contacts'],['health','Settings / System']
     ].map(([view,label]) => `<button type="button" data-command-view="${view}">${label}</button>`).join('') + '<button type="button" class="btn small" id="ownerSignInLink" data-owner-sign-in>Owner sign-in</button>';
     $('.hero-card').after(nav);
     const view = document.createElement('section');
@@ -499,6 +499,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
       if (button) setCommandView(button.dataset.commandView);
     });
     ensureProposalModal();
+    window.LVPTOwnerUX?.paintNav();
   }
 
   function clearRecordSurfaces() {
@@ -624,6 +625,8 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
         : `<p class="muted">Ledger-recorded receipts, outstanding balances, and vendor commitments did not load from the shared operating-picture read. This is not zero.</p>${overviewRetryControl()}`;
     }
     const money = state.money;
+    const cash=state.data.cashBalance;
+    const cashCard = '<div class="lvpt-account-lead"><span>Current account balance</span><strong>'+escapeHtml(cash?.status==='available'&&Number.isSafeInteger(cash.cents)?ledgerAmount(cash.cents):'Unavailable')+'</strong><p class="muted">Tracked cash · not a live bank feed</p></div>';
     const coverageNote = moneyCoverageReason(money);
     const receipts = moneyFieldLabel(money, 'verifiedClientReceipts', money.verifiedClientReceiptGaps ? null : money.verifiedClientReceiptsCents, money.verifiedClientReceiptGaps);
     const outstanding = moneyFieldLabel(money, 'openClientExposure', money.openClientExposureCents);
@@ -631,7 +634,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
     const coverageMuted = coverageNote
       ? ` Coverage: ${escapeHtml(coverageNote)}`
       : ' Coverage complete.';
-    return `<div class="lifecycle-summary"><div><span>Ledger-recorded receipts</span><strong>${escapeHtml(receipts)}</strong><p class="muted">Scope: Payments sheet via shared operating picture. Not a bank receipt. Incomplete means a conflicting or unidentified row was excluded.${coverageMuted}</p></div><div><span>Ledger outstanding</span><strong>${escapeHtml(outstanding)}</strong><p class="muted">Scope: open client balances on the sheet. Not drawable cash.${coverageMuted}</p></div><div><span>Open vendor obligations</span><strong>${escapeHtml(vendor)}</strong><p class="muted">Scope: vendor bills on the sheet that are not marked not-invoiced. Not bank-settled.${coverageMuted}</p></div><div><span>Drawable cash</span><strong>Unavailable</strong><p class="muted">${escapeHtml(money.drawableCashReason || 'Drawable cash is unavailable from the ledger.')}</p></div></div>`;
+    return `<div class="lifecycle-summary">${cashCard}<div><span>Ledger-recorded receipts</span><strong>${escapeHtml(receipts)}</strong><p class="muted">Scope: Payments sheet via shared operating picture. Not a bank receipt. Incomplete means a conflicting or unidentified row was excluded.${coverageMuted}</p></div><div><span>Ledger outstanding</span><strong>${escapeHtml(outstanding)}</strong><p class="muted">Scope: open client balances on the sheet. Not drawable cash.${coverageMuted}</p></div><div><span>Open vendor obligations</span><strong>${escapeHtml(vendor)}</strong><p class="muted">Scope: vendor bills on the sheet that are not marked not-invoiced. Not bank-settled.${coverageMuted}</p></div><div><span>Drawable cash</span><strong>Unavailable</strong><p class="muted">${escapeHtml(money.drawableCashReason || 'Drawable cash is unavailable from the ledger.')}</p></div></div>`;
   }
   function overviewOperatingInner() {
     const state = overviewPictureState();
@@ -736,6 +739,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
       if (typeof window.lvptPaintOverviewHealth === 'function') window.lvptPaintOverviewHealth();
       return;
     }
+    if (commandView === 'contacts') { window.LVPTOwnerUX?.contacts(view); return; }
     if (commandView === 'pipeline') renderPipeline(view);
     else if (commandView === 'active') renderPortfolio(view, 'active');
     else if (commandView === 'archive') renderPortfolio(view, 'archive');
@@ -745,6 +749,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
       else view.innerHTML = '<div class="command-view-shell"><div class="command-view-body">Loading the operations hub…</div></div>';
     }
     else renderFollowUp(view);
+    window.LVPTOwnerUX?.compact(view,commandView);
   }
 
   function viewHeader(eyebrow, title, copy, action='') {
@@ -872,12 +877,12 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
     const taskHtml = shown.map((item) => {
       const expanded = detail && detail.mode === 'task' && detail.taskId === item.task.id && detail.eventId === item.event.id;
       const inline = expanded ? `<div class="task-inline" data-open-task-panel="${escapeHtml(item.task.id)}"><p><strong>${escapeHtml(item.task.title || 'Open task')}</strong></p><p>${escapeHtml(item.event.eventName || 'Untitled event')} · Due ${escapeHtml(item.task.dueDate || 'not recorded')} · ${escapeHtml(item.task.status || 'Open')} · ${escapeHtml(item.task.priority || 'No priority')}</p><div class="actions"><button type="button" class="btn small primary" data-view-event="${escapeHtml(item.event.id)}">View associated event</button><button type="button" class="btn small" data-close-task>Close</button></div></div>` : '';
-      return `<li><button type="button" class="btn small" data-open-task="${escapeHtml(item.task.id)}" data-task-event="${escapeHtml(item.event.id)}">${escapeHtml(item.task.title || 'Open task')}</button> <span>${escapeHtml(item.event.eventName || 'Untitled event')} · ${escapeHtml(item.due)}</span>${inline}</li>`;
+      return `<li><button type="button" class="btn small" data-open-task="${escapeHtml(item.task.id)}" data-task-event="${escapeHtml(item.event.id)}">${escapeHtml(item.task.title || 'Open task')}</button> <span>${escapeHtml(item.event.eventName || 'Untitled event')} · ${escapeHtml(item.due)}</span> ${window.LVPTOwnerUX?.taskButton(item.task.id,item.event.id)||''}${inline}</li>`;
     }).join('');
     const listHtml = (rows) => rows.map((event) => `<li><button type="button" class="btn small" data-open-event="${escapeHtml(event.id)}">${escapeHtml(event.eventName || 'Untitled event')}</button> <span>${escapeHtml(laneOf(event).raw || 'Status not recorded')} · ${escapeHtml(event.eventDate)}</span></li>`).join('');
     const missingNote = detail && detail.mode === 'missing' ? '<p class="hub-warning">That task is not in the signed-in snapshot. Another event was not opened.</p>' : '';
     const operational = operationalReportPanel(buildScopedOperationalReport({}));
-    view.innerHTML = `<div class="command-view-shell">${viewHeader('Overview', 'Current sheet', 'Global sheet snapshot. Dates are calendar dates in America/Los_Angeles. A task opens here. View associated event opens one record.')}<div class="command-view-body"><div id="overviewLedger">${overviewLedgerInner()}</div>${dailyOverview()}${summarizeQuotes(events)}${operational}<div class="lifecycle-summary top-gap"><div><span>Pipeline</span><strong>${count('pipeline')}</strong><p class="muted">Sheet snapshot · Events. Tentative opportunities.</p></div><div><span>Active</span><strong>${count('active')}</strong><p class="muted">Sheet snapshot · confirmed and in progress.</p></div><div><span>Past</span><strong>${count('past')}</strong><p class="muted">Sheet snapshot · dated past. A past date is not completion.</p></div><div><span>Needs review</span><strong>${count('review')}</strong><p class="muted">Sheet snapshot · unverified outcomes.</p></div></div>${missingNote}<h3>Priority open tasks</h3><ul>${taskHtml || '<li>No open dated task on the sheet.</li>'}</ul><h3>Confirmed upcoming</h3><p class="muted">Evidence: Booked / payment-processing on the sheet snapshot. Kept apart from dated inquiries.</p><ul>${listHtml(confirmed) || '<li>No confirmed upcoming event.</li>'}</ul><h3>Dated inquiries and proposals</h3><p class="muted">Evidence: pipeline lane with a recognized date on the sheet snapshot.</p><ul>${listHtml(tentative) || '<li>No dated inquiry or proposal.</li>'}</ul><p class="muted">Booked and payment-processing events are confirmed. A past date does not complete an event. Unknown outcomes stay in Needs review. Unanswered mail is not inferred here.</p></div></div>`;
+    view.innerHTML = `<div class="command-view-shell">${viewHeader('Overview', 'Current sheet', 'Your current business priorities, cash and upcoming work.')}<div class="command-view-body"><div id="overviewLedger">${overviewLedgerInner()}</div>${dailyOverview()}${summarizeQuotes(events)}${operational}<div class="lifecycle-summary top-gap"><div><span>Pipeline</span><strong>${count('pipeline')}</strong><p class="muted">Sheet snapshot · Events. Tentative opportunities.</p></div><div><span>Active</span><strong>${count('active')}</strong><p class="muted">Sheet snapshot · confirmed and in progress.</p></div><div><span>Past</span><strong>${count('past')}</strong><p class="muted">Sheet snapshot · dated past. A past date is not completion.</p></div><div><span>Needs review</span><strong>${count('review')}</strong><p class="muted">Sheet snapshot · unverified outcomes.</p></div></div>${missingNote}<h3>Priority open tasks</h3><ul>${taskHtml || '<li>No open dated task on the sheet.</li>'}</ul><h3>Confirmed upcoming</h3><p class="muted">Evidence: Booked / payment-processing on the sheet snapshot. Kept apart from dated inquiries.</p><ul>${listHtml(confirmed) || '<li>No confirmed upcoming event.</li>'}</ul><h3>Dated inquiries and proposals</h3><p class="muted">Evidence: pipeline lane with a recognized date on the sheet snapshot.</p><ul>${listHtml(tentative) || '<li>No dated inquiry or proposal.</li>'}</ul><p class="muted">Booked and payment-processing events are confirmed. A past date does not complete an event. Unknown outcomes stay in Needs review. Unanswered mail is not inferred here.</p></div></div>`;
     bindEventOpeners(view);
     bindLedgerRetry(view);
   }
@@ -1164,7 +1169,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
     const allTasks = Array.isArray(event.tasks) ? event.tasks : [];
     const openTasks = allTasks.filter((task) => taskOpen(task));
     const completedTasks = allTasks.filter((task) => !taskOpen(task));
-    const taskItem = (task) => `<li data-task-id="${escapeHtml(task.id)}">${escapeHtml(task.title || 'Untitled task')} · ${escapeHtml(task.dueDate || 'No due date')} · ${escapeHtml(task.status || 'Open')}</li>`;
+    const taskItem = (task) => `<li data-task-id="${escapeHtml(task.id)}">${escapeHtml(task.title || 'Untitled task')} · ${escapeHtml(task.dueDate || 'No due date')} · ${escapeHtml(task.status || 'Open')} ${taskOpen(task)?window.LVPTOwnerUX?.taskButton(task.id,eventId)||'':''}</li>`;
     const openTaskHtml = openTasks.map(taskItem).join('') || '<li>No open task on this event.</li>';
     const completedTaskHtml = completedTasks.length
       ? `<details class="workspace-completed-tasks"><summary>Completed Tasks <span class="workspace-count">${completedTasks.length}</span></summary><ul>${completedTasks.map(taskItem).join('')}</ul></details>`
@@ -1260,7 +1265,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
       ? crmApi().formatAttributionPanel(crmApi().summarizeEventAcquisition(events), escapeHtml)
       : '<p class="muted">CRM attribution model unavailable.</p>';
     const attributionDrawer = `<details class="crm-attribution-drawer" data-crm-attribution-drawer><summary>CRM attribution</summary><div class="workspace-accordion-body">${attribution}</div></details>`;
-    view.innerHTML = `<div class="command-view-shell">${viewHeader('Sales Pipeline','Present & Future Opportunities','Drag cards across lanes or use the Move select on mobile. Booked events stay in Active.')}<div class="command-view-body">${summarizeQuotes(items)}<p><a class="btn small" href="#" data-command-jump="active">Open Active events</a></p>${followUpDueSection(dueItems)}<div class="pipeline-board top-gap">${columns}${followUpDuePipelineColumn(dueItems)}</div>${attributionDrawer}</div></div>`;
+    view.innerHTML = `<div class="command-view-shell">${viewHeader('Sales Pipeline','Present & Future Opportunities','Drag cards across lanes or use the Move select on mobile. Booked events stay in Active.')}<div class="command-view-body"><div class="lvpt-owner-actions"><button type="button" class="btn primary" data-owner-lead>+ New lead</button></div>${summarizeQuotes(items)}<p><a class="btn small" href="#" data-command-jump="active">Open Active events</a></p>${followUpDueSection(dueItems)}<div class="pipeline-board top-gap">${columns}${followUpDuePipelineColumn(dueItems)}</div>${attributionDrawer}</div></div>`;
     view.querySelector('[data-command-jump="active"]')?.addEventListener('click', (clickEvent) => { clickEvent.preventDefault(); setCommandView('active'); });
     bindEventOpeners(view);
     bindPipelineInteractions(view);
@@ -1640,7 +1645,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
     const items=deriveFollowUps();
     const dueItems = followUpDueItems(events);
     const action='';
-    view.innerHTML=`<div class="command-view-shell">${viewHeader('Email Intelligence','Client Follow-Up','Open tasks recorded on the sheet. A past event date does not complete a task. Schedule review is off in this preview.',action)}<div class="command-view-body">${followUpDueSection(dueItems)}<p class="muted">Needs attention: ${items.length}. These are recorded tasks, not a generated follow-up list.</p><div class="followup-grid">${items.map(followUpCard).join('')||'<div class="command-empty">No open sheet task is due within seven days.</div>'}</div></div></div>`;
+    view.innerHTML=`<div class="command-view-shell">${viewHeader('Email Intelligence','Client Follow-Up','Upcoming and overdue client commitments.',action)}<div class="command-view-body">${followUpDueSection(dueItems)}<p class="muted">Needs attention: ${items.length}. These are recorded tasks, not a generated follow-up list.</p><div class="followup-grid">${items.map(followUpCard).join('')||'<div class="command-empty">No open sheet task is due within seven days.</div>'}</div></div></div>`;
     bindEventOpeners(view);
     bindFollowUpActions(view);
     all('[data-review-item]').forEach(button=>button.addEventListener('click',()=>reviewAutomationItem(button.dataset.reviewItem,button.dataset.reviewStatus)));
@@ -1648,7 +1653,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') (() => {
 
   function followUpCard(item) {
     const urgency=item.days<0?'urgent':'';
-    return `<article class="followup-item ${urgency}"><div class="followup-icon">${item.kind==='Email'?'@':item.kind==='Post-Event'?'✓':'!'}</div><div><h3>${escapeHtml(item.title)}</h3><p><strong>${escapeHtml(item.eventName)}</strong> · ${escapeHtml(item.detail)}</p></div><div class="followup-item-meta"><strong>${escapeHtml(item.kind)}</strong>${item.due?dateLabel(String(item.due).slice(0,10)):item.days<0?`${Math.abs(item.days)} day(s) waiting`:'Review'}${item.review?`<div class="review-actions"><button class="btn small" data-review-item="${escapeHtml(item.id)}" data-review-status="Reviewed">Reviewed</button><button class="btn small" data-review-item="${escapeHtml(item.id)}" data-review-status="Dismissed">Dismiss</button></div>`:item.eventId?`<div class="review-actions"><button class="btn small" data-open-event="${escapeHtml(item.eventId)}">Open Record</button></div>`:''}</div></article>`;
+    return `<article class="followup-item ${urgency}"><div class="followup-icon">${item.kind==='Email'?'@':item.kind==='Post-Event'?'✓':'!'}</div><div><h3>${escapeHtml(item.title)}</h3><p><strong>${escapeHtml(item.eventName)}</strong> · ${escapeHtml(item.detail)}</p></div><div class="followup-item-meta"><strong>${escapeHtml(item.kind)}</strong>${item.due?dateLabel(String(item.due).slice(0,10)):item.days<0?`${Math.abs(item.days)} day(s) waiting`:'Review'}${item.review?`<div class="review-actions"><button class="btn small" data-review-item="${escapeHtml(item.id)}" data-review-status="Reviewed">Reviewed</button><button class="btn small" data-review-item="${escapeHtml(item.id)}" data-review-status="Dismissed">Dismiss</button></div>`:item.eventId?`<div class="review-actions"><button class="btn small" data-open-event="${escapeHtml(item.eventId)}">Open Record</button>${item.kind==='Task'?window.LVPTOwnerUX?.taskButton(item.id,item.eventId)||'':''}</div>`:''}</div></article>`;
   }
 
   async function automationRequest(method='GET', body) {

@@ -211,10 +211,10 @@ assert.match(hub, /lvptRememberActionView/);
 assert.match(hub, /actionUi\.filter/);
 assert.match(hub, /actionUi\.query/);
 assert.match(hub, /actionUi\.scroll/);
-for (const label of ['Overview', 'Action Required', 'Pipeline', 'Active Events', 'Past Events', 'Proposals', 'Client Follow-Up', 'Event Finance', 'Communications', 'Source Health']) {
+for (const label of ['Overview', 'Action Required', 'Pipeline', 'Active Events', 'Past Events', 'Proposals', 'Client Follow-Up', 'Event Finance', 'Communications', 'Contacts', 'Settings / System']) {
   assert.match(nav, new RegExp(label));
 }
-for (const viewId of ['overview', 'action', 'pipeline', 'active', 'archive', 'proposals', 'followup', 'finance', 'communications', 'health']) {
+for (const viewId of ['overview', 'action', 'pipeline', 'active', 'archive', 'proposals', 'followup', 'finance', 'communications', 'contacts', 'health']) {
   assert.match(nav, new RegExp(`\\['${viewId}',`));
 }
 assert.match(lifecycleCss, /\.command-nav\{display:flex;[^}]*overflow-x:auto/);
@@ -1048,3 +1048,10 @@ assert.equal(foreignLeak.includes('evt-conflict'), false);
 assert.equal(lifecycleStore.listAudit().every((row) => row.eventId === 'evt-lifecycle' || !row.eventId), true);
 
 console.log('Command Center integrated acceptance regression passed.');
+
+const ownerUx = read('public/v2/js/owner-ux.js');
+assert.match(ownerUx,/Open source diagnostics/);
+assert.match(ownerUx,/data-admin-drawer/);
+assert.match(ownerUx,/data-contact-list/);
+assert.match(ownerUx,/paintCapabilities/);
+assert.match(ownerUx,/function paginate/);

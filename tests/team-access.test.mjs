@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { issueTeamToken, verifyTeamToken, teamView } from '../lib/team-access.mjs';
+const key='synthetic-test-secret-do-not-use-in-production-1234',host='example.test',now=1234567890000;
+const {token,expiresAt}=issueTeamToken('Assigned Staff',host,key,now);
+assert.equal(verifyTeamToken(token,host,key,now).name,'Assigned Staff');
+assert.equal(verifyTeamToken(token,host,key,expiresAt),null);
+assert.equal(verifyTeamToken(token,'different.test',key,now),null);
+assert.equal(verifyTeamToken(token,host,key+'different',now),null);
+const [body,mac]=token.split('.');
+assert.equal(verifyTeamToken(body+'.'+(mac[0]==='A'?'B':'A')+mac.slice(1),host,key,now),null);
+assert.equal(verifyTeamToken('invalid',host,key,now),null);
+const rows=[{eventName:'Setup',status:'Booked',eventDate:'2027-01-01',payment:{amountPaid:9999},contactEmail:'test@example.test',staff:[{name:'Assigned Staff',confirmed:true,role:'Dealer',rate:444}],tasks:[{title:'Prepare room',owner:'Assigned Staff',status:'Open'},{title:'Confirm invoice $55',owner:'Assigned Staff',status:'Open'},{title:'Other assignment',owner:'Different Staff',status:'Open'},{title:'Closed task',owner:'Assigned Staff',status:'Complete'}]}];
+const view=teamView(rows,'Assigned Staff');assert.equal(view.tasks.length,1);assert.equal(view.schedule.length,1);assert.equal(view.tasks[0].title,'Prepare room');
+const serialized=JSON.stringify(view);for(const s of ['9999','444','test@example.test','invoice','Other assignment','Closed task'])assert.ok(!serialized.includes(s));
+assert.equal(teamView(rows,'Unknown').tasks.length,0);assert.equal(teamView(rows,'Unknown').schedule.length,0);
+console.log('Team access: token expiry, signature, audience, and assignment isolation verified.');
